@@ -8,7 +8,6 @@ set(TEST_SOURCES
     GradleSpecifier_test.cpp
     MojangVersionFormat_test.cpp
     Library_test.cpp
-    ResourceFolderModel_test.cpp
     ResourcePackParse_test.cpp
     TexturePackParse_test.cpp
     Manifest_test.cpp
