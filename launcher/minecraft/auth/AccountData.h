@@ -38,6 +38,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QUrl>
 
 #include <QDateTime>
 #include <QMap>
@@ -105,6 +106,17 @@ struct AccountData {
     QString servicesServerUrl() const;
     QString authlibInjectorUrl() const;
 
+    //! True for authlib-injector accounts that sign in with a Microsoft-style device code flow against a custom server.
+    bool usesCustomMicrosoftServer() const;
+    //! Endpoints of the Microsoft sign-in chain. They point at customMicrosoftServerUrl when it is set, at Microsoft otherwise.
+    QUrl liveConnectUrl() const;
+    QUrl liveTokenUrl() const;
+    QUrl xboxUserUrl() const;
+    QUrl xstsUrl() const;
+    QUrl launcherLoginUrl() const;
+    QUrl entitlementsUrl(const QString& requestId) const;
+    QUrl minecraftProfileUrl() const;
+
     //! userName for authlib-injector accounts, gamertag for MSA
     QString accountDisplayString() const;
 
@@ -133,6 +145,8 @@ struct AccountData {
     QString customServicesServerUrl;
     QString customAuthlibInjectorUrl;
     QString authlibInjectorMetadata;
+    //! Base URL of the server's Microsoft-style sign-in (see doc/microsoft-style-custom-server.md). Empty for password accounts.
+    QString customMicrosoftServerUrl;
 
     QString msaClientID;
     Token msaToken;

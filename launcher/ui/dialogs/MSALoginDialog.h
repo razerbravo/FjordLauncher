@@ -32,6 +32,8 @@ class MSALoginDialog : public QDialog {
     ~MSALoginDialog();
 
     static MinecraftAccountPtr newAccount(QWidget* parent);
+    //! Signs in a prepared account (a Microsoft-style account for a custom server) with the device code flow only.
+    static MinecraftAccountPtr newAccount(QWidget* parent, MinecraftAccountPtr account);
     int exec() override;
 
    private:

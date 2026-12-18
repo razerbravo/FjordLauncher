@@ -62,7 +62,7 @@ void MSADeviceCodeStep::perform()
     data.addQueryItem("scope", "service::user.auth.xboxlive.com::MBI_SSL");
     data.addQueryItem("response_type", "device_code");
     auto payload = data.query(QUrl::FullyEncoded).toUtf8();
-    QUrl url("https://login.live.com/oauth20_connect.srf");
+    QUrl url = m_data->liveConnectUrl();
     auto headers = QList<Net::HeaderPair>{
         { "Content-Type", "application/x-www-form-urlencoded" },
         { "Accept", "application/json" },
@@ -114,6 +114,11 @@ DeviceAuthorizationResponse parseDeviceAuthorizationResponse(const QByteArray& d
 
 void MSADeviceCodeStep::deviceAuthorizationFinished(QByteArray* response)
 {
+    if (m_data->usesCustomMicrosoftServer() && m_request->replyStatusCode() == 404) {
+        // That is how a server without Microsoft-style sign-in, or with it turned off, answers.
+        emit finished(AccountTaskState::STATE_FAILED_HARD, tr("This server does not offer Microsoft-style sign-in."));
+        return;
+    }
     if (!m_request->wasSuccessful() || m_request->error() != QNetworkReply::NoError) {
         qWarning() << "Device authorization failed:" << m_request->error() << m_request->errorString();
         emit finished(AccountTaskState::STATE_FAILED_HARD, tr("Device authorization failed: %1").arg(m_request->errorString()));
@@ -178,7 +183,7 @@ void MSADeviceCodeStep::authenticateUser()
     data.addQueryItem("device_code", m_device_code);
     data.addQueryItem("response_type", "device_code");
     auto payload = data.query(QUrl::FullyEncoded).toUtf8();
-    QUrl url("https://login.live.com/oauth20_token.srf");
+    QUrl url = m_data->liveTokenUrl();
     auto headers = QList<Net::HeaderPair>{
         { "Content-Type", "application/x-www-form-urlencoded" },
         { "Accept", "application/json" },

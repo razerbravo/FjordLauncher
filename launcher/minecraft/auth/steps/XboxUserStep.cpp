@@ -29,7 +29,7 @@ void XboxUserStep::perform()
 )XXX";
     auto xbox_auth_data = xbox_auth_template.arg(m_data->msaToken.token);
 
-    QUrl url("https://user.auth.xboxlive.com/user/authenticate");
+    QUrl url = m_data->xboxUserUrl();
     auto headers = QList<Net::HeaderPair>{
         { "Content-Type", "application/json" },
         { "Accept", "application/json" },

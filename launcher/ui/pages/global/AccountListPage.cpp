@@ -38,9 +38,15 @@
 #include "ui/dialogs/skins/SkinManageDialog.h"
 #include "ui_AccountListPage.h"
 
+#include <QInputDialog>
 #include <QItemSelectionModel>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPushButton>
+#include <optional>
 
 #include <QDebug>
 
@@ -49,7 +55,85 @@
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/MSALoginDialog.h"
 
+#include "ui/dialogs/ProgressDialog.h"
+
 #include "Application.h"
+#include "GetAuthlibInjectorApiLocation.h"
+#include "net/NetJob.h"
+#include "net/Request.h"
+
+namespace {
+struct MicrosoftServerInfo {
+    QString authlibInjectorUrl;  //!< API root of the server
+    QString microsoftServerUrl;  //!< base URL of its Microsoft-style sign-in
+    QString metadata;            //!< the metadata JSON, base64 encoded like AuthlibInjectorMetadataStep stores it
+};
+
+QString normalizeServerUrl(QString url)
+{
+    url = url.trimmed();
+    if (!url.contains("://")) {
+        url.prepend("https://");
+    }
+    while (url.endsWith('/')) {
+        url.chop(1);
+    }
+    return url;
+}
+
+/*!
+ * Finds the API root of an authlib-injector server and works out where its Microsoft-style sign-in would be.
+ * Nothing secret is sent: the user signs in on the server's website afterwards. On failure, \a error says why.
+ */
+std::optional<MicrosoftServerInfo> discoverMicrosoftServer(QWidget* parent, const QString& enteredUrl, QString& error)
+{
+    // 1. The entered address may only point at the API root with the X-Authlib-Injector-API-Location header.
+    auto locationJob = NetJob::Ptr(new NetJob("Get authlib-injector API root", APPLICATION->network()));
+    locationJob->setAskRetry(false);
+    locationJob->setAutoRetryLimit(0);
+    auto [locationRequest, locationHeader] = makeGetAuthlibInjectorApiLocationRequest(QUrl(enteredUrl));
+    locationJob->addNetAction(locationRequest);
+    {
+        ProgressDialog dialog(parent);
+        if (dialog.execWithTask(locationJob.get()) != QDialog::Accepted) {
+            error = locationRequest->errorString();
+            return std::nullopt;
+        }
+    }
+    QUrl apiRoot{ enteredUrl };
+    if (!locationHeader->isEmpty()) {
+        apiRoot = apiRoot.resolved(QUrl(*locationHeader));
+    }
+    QString apiRootString = QString::fromUtf8(apiRoot.toEncoded(QUrl::FullyEncoded));
+    while (apiRootString.endsWith('/')) {
+        apiRootString.chop(1);
+    }
+
+    // 2. The metadata is stored with the account, and proves that this is an authlib-injector server.
+    auto metadataJob = NetJob::Ptr(new NetJob("Get authlib-injector metadata", APPLICATION->network()));
+    metadataJob->setAskRetry(false);
+    metadataJob->setAutoRetryLimit(0);
+    auto [metadataRequest, metadataBody] = Net::Request::makeByteArray(QUrl(apiRootString));
+    metadataJob->addNetAction(metadataRequest);
+    {
+        ProgressDialog dialog(parent);
+        if (dialog.execWithTask(metadataJob.get()) != QDialog::Accepted) {
+            error = metadataRequest->errorString();
+            return std::nullopt;
+        }
+    }
+    const auto document = QJsonDocument::fromJson(*metadataBody);
+    if (!document.isObject()) {
+        error = QObject::tr("The server did not answer with authlib-injector metadata.");
+        return std::nullopt;
+    }
+    // Nothing in the metadata says whether the server offers Microsoft-style sign-in. By convention its endpoints are under
+    // /microsoft on the server's origin; a server without it answers the first request of the login with a 404.
+    const QUrl apiRootUrl(apiRootString);
+    const QString microsoftUrl = apiRootUrl.scheme() + "://" + apiRootUrl.authority(QUrl::FullyEncoded) + "/microsoft";
+    return MicrosoftServerInfo{ apiRootString, microsoftUrl, QString::fromLatin1(metadataBody->toBase64()) };
+}
+}  // namespace
 
 AccountListPage::AccountListPage(QWidget* parent) : QMainWindow(parent), ui(new Ui::AccountListPage)
 {
@@ -151,6 +235,36 @@ void AccountListPage::on_actionAddAuthlibInjector_triggered()
 void AccountListPage::on_actionAddMicrosoft_triggered()
 {
     auto account = MSALoginDialog::newAccount(this);
+    if (account) {
+        m_accounts->addAccount(account);
+        if (m_accounts->count() == 1) {
+            m_accounts->setDefaultAccount(account);
+        }
+    }
+}
+
+void AccountListPage::on_actionAddMicrosoftServer_triggered()
+{
+    bool ok = false;
+    const QString entered = QInputDialog::getText(
+        this, tr("Add Microsoft-style account"),
+        tr("Enter the URL of your authentication server.\n\n"
+           "You will get a code to enter on the server's website, where you sign in. "
+           "No password is typed into the launcher."),
+        QLineEdit::Normal, QString(), &ok);
+    if (!ok || entered.trimmed().isEmpty()) {
+        return;
+    }
+
+    QString error;
+    const auto info = discoverMicrosoftServer(this, normalizeServerUrl(entered), error);
+    if (!info) {
+        QMessageBox::warning(this, tr("Error"), tr("Could not set up an account on this server:\n\n%1").arg(error));
+        return;
+    }
+
+    auto account = MSALoginDialog::newAccount(
+        this, MinecraftAccount::createFromMicrosoftServer(info->authlibInjectorUrl, info->microsoftServerUrl, info->metadata));
     if (account) {
         m_accounts->addAccount(account);
         if (m_accounts->count() == 1) {

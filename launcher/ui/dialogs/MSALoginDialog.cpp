@@ -95,16 +95,21 @@ MSALoginDialog::MSALoginDialog(QWidget* parent) : QDialog(parent), ui(new Ui::MS
 
 int MSALoginDialog::exec()
 {
-    // Setup the login task and start it
-    m_account = MinecraftAccount::createBlankMSA();
-    m_authflow_task.reset(new AuthFlow(m_account->accountData(), AuthFlow::Action::Login));
-    connect(m_authflow_task.get(), &Task::failed, this, &MSALoginDialog::onAuthFlowTaskFailed);
-    connect(m_authflow_task.get(), &Task::succeeded, this, &QDialog::accept);
-    connect(m_authflow_task.get(), &Task::aborted, this, &MSALoginDialog::reject);
-    connect(m_authflow_task.get(), &Task::status, this, &MSALoginDialog::onAuthFlowStatus);
-    connect(m_authflow_task.get(), &AuthFlow::authorizeWithBrowser, this, &MSALoginDialog::authorizeWithBrowser);
-    connect(m_authflow_task.get(), &AuthFlow::authorizeWithBrowserWithExtra, this, &MSALoginDialog::authorizeWithBrowserWithExtra);
-    connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
+    // Setup the login task and start it. A prepared account (custom server) only supports the device code flow.
+    const bool deviceCodeOnly = m_account != nullptr;
+    if (deviceCodeOnly) {
+        setWindowTitle(tr("Add Microsoft-style Account"));
+    } else {
+        m_account = MinecraftAccount::createBlankMSA();
+        m_authflow_task.reset(new AuthFlow(m_account->accountData(), AuthFlow::Action::Login));
+        connect(m_authflow_task.get(), &Task::failed, this, &MSALoginDialog::onAuthFlowTaskFailed);
+        connect(m_authflow_task.get(), &Task::succeeded, this, &QDialog::accept);
+        connect(m_authflow_task.get(), &Task::aborted, this, &MSALoginDialog::reject);
+        connect(m_authflow_task.get(), &Task::status, this, &MSALoginDialog::onAuthFlowStatus);
+        connect(m_authflow_task.get(), &AuthFlow::authorizeWithBrowser, this, &MSALoginDialog::authorizeWithBrowser);
+        connect(m_authflow_task.get(), &AuthFlow::authorizeWithBrowserWithExtra, this, &MSALoginDialog::authorizeWithBrowserWithExtra);
+        connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
+    }
 
     m_devicecode_task.reset(new AuthFlow(m_account->accountData(), AuthFlow::Action::DeviceCode));
     connect(m_devicecode_task.get(), &Task::failed, this, &MSALoginDialog::onDeviceCodeTaskFailed);
@@ -114,7 +119,9 @@ int MSALoginDialog::exec()
     connect(m_devicecode_task.get(), &AuthFlow::authorizeWithBrowser, this, &MSALoginDialog::authorizeWithBrowser);
     connect(m_devicecode_task.get(), &AuthFlow::authorizeWithBrowserWithExtra, this, &MSALoginDialog::authorizeWithBrowserWithExtra);
     connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_devicecode_task.get(), &Task::abort);
-    QMetaObject::invokeMethod(m_authflow_task.get(), &Task::start, Qt::QueuedConnection);
+    if (m_authflow_task) {
+        QMetaObject::invokeMethod(m_authflow_task.get(), &Task::start, Qt::QueuedConnection);
+    }
     QMetaObject::invokeMethod(m_devicecode_task.get(), &Task::start, Qt::QueuedConnection);
 
     return QDialog::exec();
@@ -148,7 +155,11 @@ void MSALoginDialog::onDeviceCodeTaskFailed(QString reason)
     ui->status->setText(formatError(reason));
     ui->loadingLabel->setText(m_devicecode_task->getStatus());
     disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_devicecode_task.get(), &Task::abort);
-    if (m_authflow_task->getState() == Task::State::Failed) {
+    if (!m_authflow_task) {
+        // device code only: nothing else is running, so Cancel just closes the dialog
+        connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, this, &MSALoginDialog::reject,
+                Qt::UniqueConnection);
+    } else if (m_authflow_task->getState() == Task::State::Failed) {
         disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
         connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, this, &MSALoginDialog::reject,
                 Qt::UniqueConnection);
@@ -235,6 +246,16 @@ void MSALoginDialog::onAuthFlowStatus(QString status)
 MinecraftAccountPtr MSALoginDialog::newAccount(QWidget* parent)
 {
     MSALoginDialog dlg(parent);
+    if (dlg.exec() == QDialog::Accepted) {
+        return dlg.m_account;
+    }
+    return nullptr;
+}
+
+MinecraftAccountPtr MSALoginDialog::newAccount(QWidget* parent, MinecraftAccountPtr account)
+{
+    MSALoginDialog dlg(parent);
+    dlg.m_account = account;
     if (dlg.exec() == QDialog::Accepted) {
         return dlg.m_account;
     }

@@ -86,6 +86,11 @@ class MinecraftAccount : public QObject, public Usable {
 
     static MinecraftAccountPtr createFromUsernameAuthlibInjector(const QString& username, const QString& authlibInjectorUrl);
 
+    //! An account that signs in with a Microsoft-style device code flow against a custom server.
+    static MinecraftAccountPtr createFromMicrosoftServer(const QString& authlibInjectorUrl,
+                                                         const QString& microsoftServerUrl,
+                                                         const QString& authlibInjectorMetadata);
+
     static MinecraftAccountPtr createBlankMSA();
 
     static MinecraftAccountPtr createOffline(const QString& username);
@@ -119,6 +124,8 @@ class MinecraftAccount : public QObject, public Usable {
 
     bool usesCustomApiServers() const { return data.usesCustomApiServers(); }
 
+    bool usesCustomMicrosoftServer() const { return data.usesCustomMicrosoftServer(); }
+
     bool canUploadSkins() const { return data.canUploadSkins(); }
 
     QString accountDisplayString() const { return data.accountDisplayString(); }
@@ -143,6 +150,9 @@ class MinecraftAccount : public QObject, public Usable {
     {
         switch (data.type) {
             case AccountType::AuthlibInjector: {
+                if (data.usesCustomMicrosoftServer()) {
+                    return tr("Microsoft-style", "Account type");
+                }
                 return tr("authlib-injector", "Account type");
             } break;
             case AccountType::MSA: {

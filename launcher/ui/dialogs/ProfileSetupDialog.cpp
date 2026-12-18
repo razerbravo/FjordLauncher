@@ -155,7 +155,9 @@ void ProfileSetupDialog::checkName(const QString& name)
     currentCheck = name;
     isChecking = true;
 
-    QUrl url(QString("https://api.minecraftservices.com/minecraft/profile/name/%1/available").arg(name));
+    // Microsoft's endpoint, or the server's for a Microsoft-style account
+    QUrl url = m_accountToSetup->accountData()->minecraftProfileUrl();
+    url.setPath(url.path() + QString("/name/%1/available").arg(name));
     auto headers = QList<Net::HeaderPair>{ { "Content-Type", "application/json" },
                                            { "Accept", "application/json" },
                                            { "Authorization", QString("Bearer %1").arg(m_accountToSetup->accessToken()).toUtf8() } };
@@ -207,7 +209,7 @@ void ProfileSetupDialog::setupProfile(const QString& profileName)
 
     QString payloadTemplate("{\"profileName\":\"%1\"}");
 
-    QUrl url("https://api.minecraftservices.com/minecraft/profile");
+    QUrl url = m_accountToSetup->accountData()->minecraftProfileUrl();
     auto headers = QList<Net::HeaderPair>{ { "Content-Type", "application/json" },
                                            { "Accept", "application/json" },
                                            { "Authorization", QString("Bearer %1").arg(m_accountToSetup->accessToken()).toUtf8() } };

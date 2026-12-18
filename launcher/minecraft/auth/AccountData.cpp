@@ -42,6 +42,16 @@
 #include "BuildConfig.h"
 
 namespace {
+// Paths below the server's Microsoft base URL. Each is the path of the real Microsoft endpoint (whose host is dropped),
+// so the same server also works for other launchers that can be pointed at other hosts. See doc/microsoft-style-custom-server.md.
+constexpr auto MS_LIVE_CONNECT = "/oauth20_connect.srf";
+constexpr auto MS_LIVE_TOKEN = "/oauth20_token.srf";
+constexpr auto MS_XBOX_USER = "/user/authenticate";
+constexpr auto MS_XSTS = "/xsts/authorize";
+constexpr auto MS_LAUNCHER_LOGIN = "/launcher/login";
+constexpr auto MS_ENTITLEMENTS = "/entitlements/license";
+constexpr auto MS_PROFILE = "/minecraft/profile";
+
 void tokenToJSONV3(QJsonObject& parent, const Token& t, const char* tokenName)
 {
     if (!t.persistent) {
@@ -326,10 +336,11 @@ bool AccountData::resumeStateFromV3(QJsonObject data)
             customServicesServerUrl = data.value("customServicesServerUrl").toString();
             customAuthlibInjectorUrl = data.value("authlibInjectorUrl").toString();
             authlibInjectorMetadata = data.value("authlibInjectorMetadata").toString();
+            customMicrosoftServerUrl = data.value("customMicrosoftServerUrl").toString();
         }
     }
 
-    if (type == AccountType::MSA) {
+    if (type == AccountType::MSA || usesCustomMicrosoftServer()) {
         auto clientIDV = data.value("msa-client-id");
         if (clientIDV.isString()) {
             msaClientID = clientIDV.toString();
@@ -378,6 +389,15 @@ QJsonObject AccountData::saveState() const
         output["customServicesServerUrl"] = customServicesServerUrl;
         output["authlibInjectorUrl"] = customAuthlibInjectorUrl;
         output["authlibInjectorMetadata"] = authlibInjectorMetadata;
+        if (!customMicrosoftServerUrl.isEmpty()) {
+            // Microsoft-style accounts keep the same tokens as Microsoft accounts, so they can be refreshed.
+            output["customMicrosoftServerUrl"] = customMicrosoftServerUrl;
+            output["msa-client-id"] = msaClientID;
+            tokenToJSONV3(output, msaToken, "msa");
+            tokenToJSONV3(output, userToken, "utoken");
+            tokenToJSONV3(output, xboxApiToken, "xrp-main");
+            tokenToJSONV3(output, mojangservicesToken, "xrp-mc");
+        }
     }
 
     tokenToJSONV3(output, yggdrasilToken, "ygg");
@@ -426,6 +446,62 @@ QString AccountData::authlibInjectorUrl() const
         return customAuthlibInjectorUrl;
     }
     return QString();
+}
+
+bool AccountData::usesCustomMicrosoftServer() const
+{
+    return type == AccountType::AuthlibInjector && !customMicrosoftServerUrl.isEmpty();
+}
+
+namespace {
+QUrl microsoftEndpoint(const AccountData& data, const char* customPath, const QString& microsoftUrl)
+{
+    if (!data.usesCustomMicrosoftServer()) {
+        return QUrl(microsoftUrl);
+    }
+    QString base = data.customMicrosoftServerUrl;
+    while (base.endsWith('/')) {
+        base.chop(1);
+    }
+    return QUrl(base + customPath);
+}
+}  // namespace
+
+QUrl AccountData::liveConnectUrl() const
+{
+    return microsoftEndpoint(*this, MS_LIVE_CONNECT, "https://login.live.com/oauth20_connect.srf");
+}
+
+QUrl AccountData::liveTokenUrl() const
+{
+    return microsoftEndpoint(*this, MS_LIVE_TOKEN, "https://login.live.com/oauth20_token.srf");
+}
+
+QUrl AccountData::xboxUserUrl() const
+{
+    return microsoftEndpoint(*this, MS_XBOX_USER, "https://user.auth.xboxlive.com/user/authenticate");
+}
+
+QUrl AccountData::xstsUrl() const
+{
+    return microsoftEndpoint(*this, MS_XSTS, "https://xsts.auth.xboxlive.com/xsts/authorize");
+}
+
+QUrl AccountData::launcherLoginUrl() const
+{
+    return microsoftEndpoint(*this, MS_LAUNCHER_LOGIN, "https://api.minecraftservices.com/launcher/login");
+}
+
+QUrl AccountData::entitlementsUrl(const QString& requestId) const
+{
+    auto url = microsoftEndpoint(*this, MS_ENTITLEMENTS, "https://api.minecraftservices.com/entitlements/license");
+    url.setQuery("requestId=" + requestId);
+    return url;
+}
+
+QUrl AccountData::minecraftProfileUrl() const
+{
+    return microsoftEndpoint(*this, MS_PROFILE, "https://api.minecraftservices.com/minecraft/profile");
 }
 
 QString AccountData::servicesServerUrl() const
@@ -499,6 +575,9 @@ QString AccountData::accountDisplayString() const
 {
     switch (type) {
         case AccountType::AuthlibInjector: {
+            if (userName().isEmpty() && usesCustomMicrosoftServer()) {
+                return QObject::tr("Microsoft-style account");
+            }
             return userName();
         }
         case AccountType::Offline: {

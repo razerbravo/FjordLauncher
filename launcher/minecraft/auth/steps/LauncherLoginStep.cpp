@@ -19,7 +19,7 @@ QString LauncherLoginStep::describe()
 
 void LauncherLoginStep::perform()
 {
-    QUrl url("https://api.minecraftservices.com/launcher/login");
+    QUrl url = m_data->launcherLoginUrl();
     auto uhs = m_data->mojangservicesToken.extra["uhs"].toString();
     auto xToken = m_data->mojangservicesToken.token;
 
@@ -66,10 +66,15 @@ void LauncherLoginStep::onRequestDone(QByteArray* response)
         return;
     }
 
-    if (!Parsers::parseMojangResponse(*response, m_data->yggdrasilToken)) {
+    QString username;
+    if (!Parsers::parseMojangResponse(*response, m_data->yggdrasilToken, &username)) {
         qWarning() << "Could not parse login_with_xbox response...";
         emit finished(AccountTaskState::STATE_FAILED_SOFT, tr("Failed to parse the Minecraft access token response."));
         return;
+    }
+    if (m_data->usesCustomMicrosoftServer()) {
+        // Shown in the account list, since these accounts have no gamertag.
+        m_data->yggdrasilToken.extra["userName"] = username;
     }
     emit finished(AccountTaskState::STATE_WORKING, tr("Got Minecraft access token"));
 }

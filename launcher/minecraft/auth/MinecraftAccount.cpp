@@ -84,6 +84,23 @@ MinecraftAccountPtr MinecraftAccount::createFromUsernameAuthlibInjector(const QS
     return account;
 }
 
+MinecraftAccountPtr MinecraftAccount::createFromMicrosoftServer(const QString& authlibInjectorUrl,
+                                                                const QString& microsoftServerUrl,
+                                                                const QString& authlibInjectorMetadata)
+{
+    auto account = makeShared<MinecraftAccount>();
+    account->data.type = AccountType::AuthlibInjector;
+    account->data.customMicrosoftServerUrl = microsoftServerUrl;
+    account->data.authlibInjectorMetadata = authlibInjectorMetadata;
+
+    account->data.customAuthlibInjectorUrl = authlibInjectorUrl;
+    account->data.customAuthServerUrl = authlibInjectorUrl + "/authserver";
+    account->data.customAccountServerUrl = authlibInjectorUrl + "/api";
+    account->data.customSessionServerUrl = authlibInjectorUrl + "/sessionserver";
+    account->data.customServicesServerUrl = authlibInjectorUrl + "/minecraftservices";
+    return account;
+}
+
 MinecraftAccountPtr MinecraftAccount::createBlankMSA()
 {
     MinecraftAccountPtr account(new MinecraftAccount());
@@ -181,7 +198,7 @@ void MinecraftAccount::authFailed(QString reason)
             // NOTE: this doesn't do much. There was an error of some sort.
         } break;
         case AccountTaskState::STATE_FAILED_HARD: {
-            if (accountType() == AccountType::MSA) {
+            if (accountType() == AccountType::MSA || data.usesCustomMicrosoftServer()) {
                 data.msaToken.token = QString();
                 data.msaToken.refresh_token = QString();
                 data.msaToken.validity = Validity::None;

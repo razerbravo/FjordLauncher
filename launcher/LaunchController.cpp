@@ -321,6 +321,16 @@ void LaunchController::login()
                 emitAborted();
                 return;
             }
+            if (m_accountToUse->usesCustomMicrosoftServer()) {
+                // The player now exists on the server. Fetch it, so the session doesn't go out with an empty profile.
+                auto refreshTask = m_accountToUse->refresh();
+                ProgressDialog progress(m_parentWidget);
+                if (progress.execWithTask(refreshTask.get()) != QDialog::Accepted || !m_accountToUse->hasProfile()) {
+                    emitAborted();
+                    return;
+                }
+                m_accountToUse->fillSession(m_session);
+            }
         }
 
         if (m_actualLaunchMode == LaunchMode::Offline && m_accountToUse->accountType() != AccountType::Offline) {
@@ -348,9 +358,16 @@ bool LaunchController::reauthenticateAccount(const MinecraftAccountPtr& account,
     if (button == QMessageBox::StandardButton::Yes) {
         auto* accounts = APPLICATION->accounts();
         const bool isDefault = accounts->defaultAccount() == account;
+        MinecraftAccountPtr newAccount;
         if (account->accountType() == AccountType::MSA) {
-            auto newAccount = MSALoginDialog::newAccount(m_parentWidget);
-
+            newAccount = MSALoginDialog::newAccount(m_parentWidget);
+        } else if (account->usesCustomMicrosoftServer()) {
+            auto* oldData = account->accountData();
+            newAccount = MSALoginDialog::newAccount(
+                m_parentWidget, MinecraftAccount::createFromMicrosoftServer(oldData->customAuthlibInjectorUrl, oldData->customMicrosoftServerUrl,
+                                                                            oldData->authlibInjectorMetadata));
+        }
+        if (account->accountType() == AccountType::MSA || account->usesCustomMicrosoftServer()) {
             if (newAccount != nullptr) {
                 accounts->removeAccount(accounts->index(accounts->findAccountByProfileId(account->profileId())));
                 accounts->addAccount(newAccount);

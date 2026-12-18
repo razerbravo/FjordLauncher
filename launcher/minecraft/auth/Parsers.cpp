@@ -394,7 +394,7 @@ bool parseMinecraftEntitlements(const QByteArray& data, MinecraftEntitlement& ou
     return true;
 }
 
-bool parseMojangResponse(const QByteArray& data, Token& output)
+bool parseMojangResponse(const QByteArray& data, Token& output, QString* usernameOut)
 {
     qDebug() << "Parsing Mojang response...";
     qCDebug(authCredentials()) << data;
@@ -418,6 +418,9 @@ bool parseMojangResponse(const QByteArray& data, Token& output)
     if (!getString(obj->value("username"), username)) {
         qWarning() << "username is not valid";
         return false;
+    }
+    if (usernameOut) {
+        *usernameOut = username;
     }
 
     // TODO: it's a JWT... validate it?

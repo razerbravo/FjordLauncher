@@ -132,8 +132,8 @@ MSAStep::MSAStep(AccountData* data, bool silent) : AuthStep(data), m_silent(sile
     } else {
         m_oauth2.setReplyHandler(new CustomOAuthOobReplyHandler(this));
     }
-    m_oauth2.setAuthorizationUrl(QUrl("https://login.live.com/oauth20_connect.srf"));
-    m_oauth2.setAccessTokenUrl(QUrl("https://login.live.com/oauth20_token.srf"));
+    m_oauth2.setAuthorizationUrl(m_data->liveConnectUrl());
+    m_oauth2.setAccessTokenUrl(m_data->liveTokenUrl());
     const auto& scope = "service::user.auth.xboxlive.com::MBI_SSL";
     m_oauth2.setScope(scope);
     // QOAuth2AuthorizationCodeFlow doesn't pass a "scope" when refreshing access tokens, but Microsoft expects it.
@@ -192,7 +192,8 @@ QString MSAStep::describe()
 void MSAStep::perform()
 {
     if (m_silent) {
-        if (m_data->msaClientID != m_clientId) {
+        // Custom servers don't care which client ID is used, so a changed ID doesn't invalidate their accounts.
+        if (!m_data->usesCustomMicrosoftServer() && m_data->msaClientID != m_clientId) {
             emit finished(AccountTaskState::STATE_DISABLED,
                           tr("Microsoft user authentication failed - client identification has changed."));
             return;

@@ -54,6 +54,7 @@
    </attribute>
    <addaction name="actionAddMicrosoft"/>
    <addaction name="actionAddAuthlibInjector"/>
+   <addaction name="actionAddMicrosoftServer"/>
    <addaction name="actionAddOffline"/>
    <addaction name="actionRefresh"/>
    <addaction name="actionRemove"/>
@@ -93,6 +94,14 @@
   <action name="actionAddAuthlibInjector">
    <property name="text">
     <string>Add authlib-&amp;injector</string>
+   </property>
+  </action>
+  <action name="actionAddMicrosoftServer">
+   <property name="text">
+    <string>Add Microsoft-&amp;style</string>
+   </property>
+   <property name="toolTip">
+    <string>Add an account on a custom server that signs in like Microsoft does</string>
    </property>
   </action>
   <action name="actionAddOffline">

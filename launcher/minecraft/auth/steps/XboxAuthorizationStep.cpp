@@ -37,7 +37,7 @@ void XboxAuthorizationStep::perform()
 )XXX";
     const auto xboxAuthData = xboxAuthTemplate.arg(m_data->userToken.token, m_relyingParty);
     // http://xboxlive.com
-    const QUrl url("https://xsts.auth.xboxlive.com/xsts/authorize");
+    const QUrl url = m_data->xstsUrl();
     auto headers = QList<Net::HeaderPair>{ { .headerName = "Content-Type", .headerValue = "application/json" },
                                            { .headerName = "Accept", .headerValue = "application/json" },
                                            { .headerName = "x-xbl-contract-version", .headerValue = "1" } };
@@ -109,6 +109,17 @@ bool XboxAuthorizationStep::processSTSError(const QByteArray& response)
         if (!Parsers::getNumber(obj.value("XErr"), errorCode)) {
             emit finished(AccountTaskState::STATE_FAILED_SOFT,
                           tr("XErr element is missing from %1 authorization error response.").arg(m_authorizationKind));
+            return true;
+        }
+        if (m_data->usesCustomMicrosoftServer()) {
+            // The server is not Microsoft, so the advice below doesn't apply. 2148916227 is what it sends for locked accounts.
+            if (errorCode == 2148916227) {
+                emit finished(AccountTaskState::STATE_FAILED_SOFT,
+                              tr("This account has been locked or banned by the administrator of the authentication server."));
+            } else {
+                emit finished(AccountTaskState::STATE_FAILED_SOFT,
+                              tr("The authentication server refused the sign-in (error %1). Ask its administrator.").arg(errorCode));
+            }
             return true;
         }
         switch (errorCode) {

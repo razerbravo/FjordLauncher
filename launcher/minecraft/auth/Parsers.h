@@ -10,7 +10,7 @@ bool getNumber(QJsonValue value, double& out);
 bool getNumber(QJsonValue value, int64_t& out);
 
 bool parseXTokenResponse(const QByteArray& data, Token& output, QString name);
-bool parseMojangResponse(const QByteArray& data, Token& output);
+bool parseMojangResponse(const QByteArray& data, Token& output, QString* usernameOut = nullptr);
 
 bool parseMinecraftProfile(const QByteArray& data, MinecraftProfile& output);
 Result<> parseMinecraftProfileMojang(const QByteArray& data, MinecraftProfile& output);
